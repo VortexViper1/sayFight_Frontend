@@ -68,13 +68,18 @@ export default function HostPage() {
   // const [hostDisconnected, setHostDisconnected] = useState(false);
   const hasAttemptedReconnect = useRef(false);
 
-  useEffect(() => {
-    const socketUrl = process.env.NEXT_PUBLIC_WS_URL || 'http://localhost:3001';
-    const newSocket = io(socketUrl, {
-      timeout: 5000, // 5 second timeout for testing
-      reconnectionDelay: 1000,
-      reconnectionDelayMax: 3000
-    });
+useEffect(() => {
+  const socketUrl =
+    process.env.NEXT_PUBLIC_WS_URL || 'http://localhost:3001';
+
+  const newSocket = io(socketUrl, {
+    transports: ['websocket', 'polling'],
+    timeout: 20000,
+    reconnection: true,
+    reconnectionAttempts: Infinity,
+    reconnectionDelay: 1000,
+    reconnectionDelayMax: 5000,
+  });
 
     newSocket.on('connect', () => {
       console.log('Connected to server');
