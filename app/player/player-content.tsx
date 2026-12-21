@@ -80,13 +80,21 @@ export default function PlayerContent() {
     }
   }, []);
 
-  useEffect(() => {
-    const socketUrl = process.env.NEXT_PUBLIC_WS_URL || 'http://localhost:3001';
-    const newSocket = io(socketUrl, {
-      timeout: 5000, // 5 second timeout for testing
-      reconnectionDelay: 1000,
-      reconnectionDelayMax: 3000
-    });
+useEffect(() => {
+  const socketUrl =
+    process.env.NEXT_PUBLIC_WS_URL || 'http://localhost:3001';
+
+const newSocket = io(socketUrl, {
+  autoConnect: false,
+  transports: ['websocket', 'polling'],
+  timeout: 20000,
+  reconnection: true,
+  reconnectionAttempts: Infinity,
+  reconnectionDelay: 1000,
+  reconnectionDelayMax: 5000,
+});
+
+  // Keep your existing event listeners and cleanup below.
 
     const handleConnect = () => {
       console.log('Connected to server');
@@ -115,6 +123,10 @@ export default function PlayerContent() {
     };
 
     newSocket.on('connect', handleConnect);
+    newSocket.on('connect_error', (err) => {
+  console.error('[PLAYER SOCKET] Connection error:', err.message);
+  addDebug(`Connection error: ${err.message}`);
+});
 
     newSocket.on('disconnect', () => {
       console.log('Disconnected from server');
@@ -348,8 +360,10 @@ export default function PlayerContent() {
       setTranscriptionStatus('active');
     });
 
-    setSocket(newSocket);
-    socketRef.current = newSocket;
+setSocket(newSocket);
+socketRef.current = newSocket;
+
+newSocket.connect();
 
     return () => {
       newSocket.off('connect', handleConnect);
