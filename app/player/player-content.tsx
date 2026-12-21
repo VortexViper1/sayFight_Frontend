@@ -1,10 +1,26 @@
 'use client';
-import VoiceRacerDisplay from '@/components/VoiceRacerDisplay';
-import TugOfWarDisplay from '@/components/TugOfWarDisplay';
 import { useState, useEffect, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useSearchParams } from 'next/navigation';
 import { wordDisplayMap } from '@/lib/phraseMappings';
+import VoiceRacerDisplay from '@/components/VoiceRacerDisplay';
+import TugOfWarDisplay from '@/components/TugOfWarDisplay';
+
+interface GamePlayer {
+  id: string;
+  name: string;
+  position?: { x: number; y: number };
+}
+
+interface SharedGameState {
+  mode?: string;
+  players?: Record<string, GamePlayer>;
+  playerPositions?: Record<string, number>;
+  playerWords?: Record<string, string>;
+  trackLength?: number;
+  teams?: { red: string[]; blue: string[] };
+  ropePosition?: number;
+}
 
 const STORAGE_KEY = 'sayfight-player-session';
 
@@ -16,7 +32,7 @@ interface PlayerSession {
 export default function PlayerContent() {
   const searchParams = useSearchParams();
   const roomFromUrl = searchParams.get('room');
-  const [currentGame, setCurrentGame] = useState<any>(null);
+  const [currentGame, setCurrentGame] = useState<SharedGameState | null>(null);
   
   const [socket, setSocket] = useState<Socket | null>(null);
   const [roomCode, setRoomCode] = useState(roomFromUrl?.toUpperCase() || '');
@@ -220,7 +236,7 @@ const newSocket = io(socketUrl, {
       }
     });
 
-newSocket.on('gameEnded', (finalState: any) => {
+newSocket.on('gameEnded', (finalState: SharedGameState) => {
   setGameState('finished');
   setCurrentGame(finalState);
 });
@@ -279,7 +295,7 @@ newSocket.on('gameEnded', (finalState: any) => {
       setIsReady(false);
     });
 
-newSocket.on('gameStateUpdate', (incomingGame: any) => {
+newSocket.on('gameStateUpdate', (incomingGame: SharedGameState) => {
   setCurrentGame(incomingGame);
   setGameMode(incomingGame.mode || '');
 
