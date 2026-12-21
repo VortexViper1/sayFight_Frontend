@@ -1,9 +1,12 @@
 'use client';
-
+import VoiceRacerDisplay from '@/components/VoiceRacerDisplay';
+import TugOfWarDisplay from '@/components/TugOfWarDisplay';
 import { useState, useEffect, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useSearchParams } from 'next/navigation';
 import { wordDisplayMap } from '@/lib/phraseMappings';
+import VoiceRacerDisplay from '@/components/VoiceRacerDisplay';
+import TugOfWarDisplay from '@/components/TugOfWarDisplay';
 
 const STORAGE_KEY = 'sayfight-player-session';
 
@@ -12,10 +15,10 @@ interface PlayerSession {
   playerName: string;
   playerId: string;
 }
-
 export default function PlayerContent() {
   const searchParams = useSearchParams();
   const roomFromUrl = searchParams.get('room');
+  const [currentGame, setCurrentGame] = useState<any>(null);
   
   const [socket, setSocket] = useState<Socket | null>(null);
   const [roomCode, setRoomCode] = useState(roomFromUrl?.toUpperCase() || '');
@@ -219,9 +222,10 @@ const newSocket = io(socketUrl, {
       }
     });
 
-    newSocket.on('gameEnded', () => {
-      setGameState('finished');
-    });
+newSocket.on('gameEnded', (finalState: any) => {
+  setGameState('finished');
+  setCurrentGame(finalState);
+});
 
     // Handle host returning to lobby
     newSocket.on('returnedToLobby', () => {
@@ -235,6 +239,7 @@ const newSocket = io(socketUrl, {
       setIsReady(false);
       stopAudioCapture();
       addDebug('Game ended - returned to lobby');
+      setCurrentGame(null);
     });
 
     newSocket.on('hostDisconnected', () => {
@@ -251,6 +256,11 @@ const newSocket = io(socketUrl, {
       setError('The host has started a new game. Please join a new room.');
       setIsJoined(false);
       setGameState('waiting');
+      setCurrentGame(null);
+      setGameMode('');
+      setPlayerWord('');
+      setPlayerTeam(null);
+      setTeamWord('');
       sessionStorage.removeItem(STORAGE_KEY);
       stopAudioCapture();
       addDebug('Host started a new game');
@@ -271,52 +281,40 @@ const newSocket = io(socketUrl, {
       setIsReady(false);
     });
 
-    // Add handler to detect host reconnection via game state updates
-    newSocket.on('gameStateUpdate', (gameState: { 
-      mode?: string; 
-      playerWords?: { [key: string]: string };
-      teams?: { red: string[]; blue: string[] };
-    }) => {
-      // If we get a game state update, host must be connected
-      // setHostDisconnected(false);
-      
-      setGameMode(gameState.mode || '');
-      
-      // Extract player's word if it's Voice Racer
-      if (gameState.mode === 'voice_racer' && gameState.playerWords) {
-        const currentPlayerId = playerIdRef.current;
-        const word = gameState.playerWords[currentPlayerId] || '';
-        if (word) {
-          setPlayerWord(word);
-          const fullPhrase = wordDisplayMap[word.toLowerCase()] || word;
-          addDebug(`Your word is: "${word}" (say "${fullPhrase}")`);
-        } else {
-          addDebug(`No word found for player ${currentPlayerId} in ${JSON.stringify(gameState.playerWords)}`);
-        }
-      }
-      
-      // Handle Tug of War team and word assignment
-      if (gameState.mode === 'tug_of_war' && gameState.teams && gameState.playerWords) {
-        const currentPlayerId = playerIdRef.current;
-        
-        // Set team
-        if (gameState.teams.red.includes(currentPlayerId)) {
-          setPlayerTeam('red');
-          addDebug(`You are on RED team!`);
-        } else if (gameState.teams.blue.includes(currentPlayerId)) {
-          setPlayerTeam('blue');
-          addDebug(`You are on BLUE team!`);
-        }
-        
-        // Set word
-        const word = gameState.playerWords[currentPlayerId] || '';
-        if (word) {
-          setTeamWord(word);
-          const fullPhrase = wordDisplayMap[word.toLowerCase()] || word;
-          addDebug(`Your word is: "${word}" (say "${fullPhrase}")`);
-        }
-      }
-    });
+newSocket.on('gameStateUpdate', (incomingGame: any) => {
+  setCurrentGame(incomingGame);
+  setGameMode(incomingGame.mode || '');
+
+  const currentPlayerId = playerIdRef.current;
+
+  if (incomingGame.mode === 'voice_racer' && incomingGame.playerWords) {
+    const word = incomingGame.playerWords[currentPlayerId] || '';
+
+    if (word) {
+      setPlayerWord(word);
+      const fullPhrase = wordDisplayMap[word.toLowerCase()] || word;
+      addDebug(`Your word is: "${word}" (say "${fullPhrase}")`);
+    }
+  }
+
+  if (
+    incomingGame.mode === 'tug_of_war' &&
+    incomingGame.teams &&
+    incomingGame.playerWords
+  ) {
+    if (incomingGame.teams.red.includes(currentPlayerId)) {
+      setPlayerTeam('red');
+    } else if (incomingGame.teams.blue.includes(currentPlayerId)) {
+      setPlayerTeam('blue');
+    }
+
+    const word = incomingGame.playerWords[currentPlayerId] || '';
+
+    if (word) {
+      setTeamWord(word);
+    }
+  }
+});
 
     newSocket.on('playerCommand', (command: { playerId: string; command: string; confidence: number }) => {
       // Commands are relayed by host, so this means host is connected
@@ -383,6 +381,11 @@ newSocket.connect();
       socket.emit('leaveRoom');
       setIsJoined(false);
       setGameState('waiting');
+      setCurrentGame(null);
+      setGameMode('');
+      setPlayerWord('');
+      setPlayerTeam(null);
+      setTeamWord('');
       setRoomCode('');
       setPlayerName('');
       setPlayerId('');
@@ -644,7 +647,7 @@ newSocket.connect();
         <div className="absolute -bottom-40 -right-40 w-80 h-80 bg-teal-500/30 rounded-full blur-3xl animate-pulse animation-delay-2000"></div>
       </div>
       
-      <div className="relative max-w-md mx-auto flex flex-col min-h-screen py-8">
+      <div className="relative max-w-6xl mx-auto flex flex-col min-h-screen py-8">
         {!isJoined ? (
           <div className="flex-1 flex items-center">
             <div className="w-full">
@@ -752,7 +755,24 @@ newSocket.connect();
             )}
 
             {(gameState === 'preparing' || gameState === 'playing') && (
-              <div className="space-y-4">
+              <div className="space-y-6">
+                {currentGame?.mode === 'voice_racer' && (
+                  <VoiceRacerDisplay
+                    players={currentGame.players || {}}
+                    playerPositions={currentGame.playerPositions || {}}
+                    playerWords={currentGame.playerWords || {}}
+                    trackLength={currentGame.trackLength || 100}
+                  />
+                )}
+
+                {currentGame?.mode === 'tug_of_war' && (
+                  <TugOfWarDisplay
+                    players={currentGame.players || {}}
+                    teams={currentGame.teams || { red: [], blue: [] }}
+                    playerWords={currentGame.playerWords || {}}
+                    ropePosition={currentGame.ropePosition ?? 0}
+                  />
+                )}
                 <div className="bg-gray-900/60 backdrop-blur-xl rounded-3xl p-6 border border-white/10 shadow-2xl">
                   <h3 className="text-2xl font-black mb-4 text-center text-transparent bg-gradient-to-r from-pink-400 to-violet-400 bg-clip-text">
                     🎮 Game Controls
@@ -1004,6 +1024,25 @@ newSocket.connect();
             )}
 
             {gameState === 'finished' && (
+              <div className="space-y-6">
+                {currentGame?.mode === 'voice_racer' && (
+                  <VoiceRacerDisplay
+                    players={currentGame.players || {}}
+                    playerPositions={currentGame.playerPositions || {}}
+                    playerWords={currentGame.playerWords || {}}
+                    trackLength={currentGame.trackLength || 100}
+                  />
+                )}
+
+                {currentGame?.mode === 'tug_of_war' && (
+                  <TugOfWarDisplay
+                    players={currentGame.players || {}}
+                    teams={currentGame.teams || { red: [], blue: [] }}
+                    playerWords={currentGame.playerWords || {}}
+                    ropePosition={currentGame.ropePosition ?? 0}
+                  />
+                )}
+
               <div className="bg-gray-900/60 backdrop-blur-xl rounded-3xl p-8 text-center border border-white/10 shadow-2xl">
                 <div className="text-6xl mb-4 animate-bounce">🎉</div>
                 <h3 className="text-4xl font-black mb-4 text-transparent bg-gradient-to-r from-yellow-400 to-orange-400 bg-clip-text">
@@ -1011,6 +1050,7 @@ newSocket.connect();
                 </h3>
                 <p className="text-xl text-gray-300 font-semibold">Thanks for playing! 🎆</p>
                 <p className="text-lg text-gray-400 mt-2">Wait for the host to start a new game...</p>
+              </div>
               </div>
             )}
           </div>
