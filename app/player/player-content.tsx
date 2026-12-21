@@ -1,6 +1,4 @@
 'use client';
-import VoiceRacerDisplay from '@/components/VoiceRacerDisplay';
-import TugOfWarDisplay from '@/components/TugOfWarDisplay';
 import { useState, useEffect, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useSearchParams } from 'next/navigation';
